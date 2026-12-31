@@ -61,9 +61,7 @@ Sint16 to_axis(float v) {
 void push_config_locked() {
     if (!g_frontend) return;
     const bool wide = (g_cfg.aspect_mode != 0);
-    // Dissidia Final Fantasy runs natively at 60 FPS on PSP -> always use factor=1 (target_fps=30) so VkBackend
-    // presents every real 60 Hz frame directly with zero interpolation overhead!
-    g_frontend->set_external_config(g_cfg.render_scale, 30, wide, g_cfg.texture_filter, g_cfg.smaa,
+    g_frontend->set_external_config(g_cfg.render_scale, g_cfg.fps_limit, wide, g_cfg.texture_filter, g_cfg.smaa,
                                     g_cfg.master_volume, g_cfg.muted);
     g_frontend->set_external_pause(g_overlay_open);
 }

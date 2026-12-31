@@ -702,11 +702,18 @@ public:
         }
     }
 
+    [[nodiscard]] float perspective_scale_x(std::uint32_t target) const noexcept override {
+        return frame_stretch_ > 1.0f && shown_target(target) ? 1.0f / frame_stretch_ : 1.0f;
+    }
+
     void draw_started(const gpu::DrawInfo &draw) override {
         ++draw_serial_; // the GE's state can only have changed since the last draw
         if (draw.layer != draw_layer_) draw_batch(); // a batch holds draws of one layer (see size_hud)
         draw_layer_ = draw.layer;
         draw_triangles_ = 0;
+        if (!draw.through && !draw.clear && !interpolation::is_orthographic(draw.projection) && shown_target(draw.target)) {
+            frame_has_3d_ = true;
+        }
         shadow_begin_draw(draw);
         if (!interpolate_) return;
         draw_use_ = ++draw_uses_[draw.vertex_address];
@@ -1124,7 +1131,9 @@ private:
     float picture_aspect_ = 480.0f / 272.0f;
     void update_stretch() {
         const float aspect = live_->wide_aspect.load(std::memory_order_relaxed);
-        frame_stretch_ = aspect > 480.0f / 272.0f ? aspect / (480.0f / 272.0f) : 1.0f;
+        const float stretch = std::max(1.0f, aspect / (480.0f / 272.0f));
+        if (frame_stretch_ != stretch) previous_valid_ = false;
+        frame_stretch_ = stretch;
     }
     std::chrono::steady_clock::time_point last_show_{};
     GLuint overlay_program_{}, overlay_texture_{};
@@ -4916,7 +4925,6 @@ void GlBackend::draw_batch() {
         }
     } else if (!batch_.empty() && shown_target(setup_.target)) {
         if (hud_log_flip_ && hud_drawn_ != 0) ++hud_3d_after_;
-        if ((key_reg(setup_.key, kClearMode) & 1u) == 0) frame_has_3d_ = true; // widescreen: this flip shows 3D
         setup_.overlay_stretch = 1.0f;
         if (frame_stretch_ > 1.0f && batch_.size() <= 24 && setup_.texture != 0 && (key_reg(setup_.key, kZWriteDisable) & 1u) != 0 &&
             (key_reg(setup_.key, kAlphaBlendEnable) & 1u) != 0) {

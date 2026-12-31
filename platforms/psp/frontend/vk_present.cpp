@@ -299,6 +299,13 @@ void Presenter::record(VkCommandBuffer cmd, std::uint32_t index, const Layer *la
     const std::int32_t window_w = static_cast<std::int32_t>(c_.swapchain_extent.width);
     const std::int32_t window_h = static_cast<std::int32_t>(c_.swapchain_extent.height);
     const auto letterbox = [&](float aspect) {
+        // Android can keep a pre-fullscreen swapchain (e.g. 1600x627) and scale it to the
+        // current SDL window (1600x720). Fit in window pixels, then map back to image pixels.
+        if (last_window_.width && last_window_.height) {
+            const float scale_x = static_cast<float>(window_w) / last_window_.width;
+            const float scale_y = static_cast<float>(window_h) / last_window_.height;
+            aspect *= scale_x / scale_y;
+        }
         std::int32_t w = window_w, h = static_cast<std::int32_t>(std::lround(static_cast<float>(window_w) / aspect));
         if (h > window_h) {
             h = window_h;

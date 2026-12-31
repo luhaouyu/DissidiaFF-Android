@@ -55,6 +55,7 @@ struct HostOptions {
     int audio_rate = 44100;
     bool opengl = false; // window for an OpenGL 3.3 core context (the caller draws); no 2D renderer until needed
     bool vulkan = false; // window for a Vulkan surface (the caller draws, see SdlHost::vulkan_window)
+    bool fullscreen = false;
 };
 
 // What a Vulkan renderer needs from the window. Vulkan's own types are left out, so the host does not need Vulkan's
