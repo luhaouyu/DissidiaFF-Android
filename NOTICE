@@ -1,0 +1,19 @@
+Dissidia: Final Fantasy — Native Android ARM64 Port (carmenPSP · Vulkan 1.1)
+Copyright (C) 2026 Carmenestar (luhaouyu)
+Official repository: https://github.com/luhaouyu/DissidiaFF-Android
+
+Upstream Foundations:
+- carmenPSP (https://github.com/luhaouyu/carmenPSP) — GPL-3.0
+- MHForever (https://github.com/Mango77x/MHForever) — GPL-3.0
+- PPSSPP PrxDecrypter / libkirk (https://github.com/hrydgard/ppsspp) — GPL-2.0+
+
+This project is free software licensed under the GNU General Public License
+version 3.0 (GPL-3.0). See the LICENSE file for the full license text.
+
+Redistribution & Modification Notice (GNU GPL-3.0 Sections 4, 5, and 6):
+1. All copyright notices and author attribution ("Carmenestar (luhaouyu)") MUST
+   be kept intact in both source code and in-app credits.
+2. Any modified version MUST carry prominent modification notices and dates
+   (GPL-3.0 Section 5(a)).
+3. Any redistribution of compiled/re-signed APKs MUST include the exact
+   Corresponding Source Code matching those binaries (GPL-3.0 Section 6).
