@@ -16,7 +16,7 @@ struct Paths {
 
 struct Config {
     int render_scale = 2;
-    int aspect_mode = 1; // Same default as SettingsStore, even before the first JNI update.
+    int aspect_mode = 0;
     int fps_limit = 60;
     int texture_filter = 0;
     bool smaa = false;

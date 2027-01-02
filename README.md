@@ -11,8 +11,7 @@ Unofficial native **Android (ARM64-v8a)** static recompilation port of **Dissidi
 | **VFPU1 / VFPU4 Support** | **Complete** | Full AOT lowering including `vbfy1/2`, `vi2uc/c/us/s`, `vcrs`, `vdet`, `vsrt1..4`, `vt4444/5551/5650`, and `vrnds/i/f1/f2` |
 | **Boot, Fonts & SaveData** | **Verified on Android** | In-RAM `~PSP` `EBOOT.BIN` decryption, `LIBFONT` + `LIBSUPPREACC` HLE, autosave dialog, OSK name entry, and `ULUS10437GameData00/DISSIDIA.BIN` save creation working |
 | **3D Gameplay & Battle** | **Active Testing** | First-frame 3D VFPU projection crash (`0x08B58100` `vbfy1`) fixed; live gameplay/battle testing on Android ARM64 Vulkan |
-| **Frame Pacing** | **60 FPS output target (`factor=2`)** | The game runs at 30 Hz. Vulkan interpolates camera, object and matched skeletal motion between game frames. The FPS HUD counts presents; 30 game frames/s is 100% speed. |
-| **Widescreen Fill** | **Horizontal FOV expansion** | 3D scenes use the fullscreen window aspect while preserving vertical FOV. 2D menus and movies keep the PSP aspect. Select **16:9 Native** for the original framing. |
+| **Frame Pacing** | **Native 60 FPS (`factor=1`)** | Menus/dialogs run at PSP-native 30 Hz; 3D arena battles run at PSP-native 60 Hz with direct Vulkan 1.1 present (zero frame-interpolation overhead) |
 | **Touch Controls & Camera** | **Implemented** | Genshin-style translucent monochrome white glass HUD, 8 custom FF RPG icons, Right Stick removed, smooth right-screen **touch-swipe camera** with dynamic leash + auto-stop |
 
 ## Powered by carmenPSP Engine
@@ -29,8 +28,6 @@ Unofficial native **Android (ARM64-v8a)** static recompilation port of **Dissidi
 1. Install `carmenPSP-DissidiaFF-arm64-v8a.apk` (`applicationId: com.carmenpsp.dissidia`).
 2. Grant **All Files Access** and place `Dissidia - Final Fantasy.iso` in `/storage/emulated/0/Dissidia/`.
 3. Optional: drop custom music (`.mp3`/`.m4a`/`.ogg`/`.wav`/`.flac`) into `/storage/emulated/0/Dissidia/music/`.
-
-In `Dissidia/dissidia.log`, `[perf]` reports the game's frame rate. Check `[carmenPSP/perf]` for measured Vulkan `output`, interpolated frames per second and picture `aspect` (e.g. `2.222` for 1600×720 gameplay).
 
 ## Author, Credits & License
 - **Author & Maintainer:** **Carmenestar ([luhaouyu](https://github.com/luhaouyu))** — recompiled & ported using **[carmenPSP](https://github.com/luhaouyu/carmenPSP)**

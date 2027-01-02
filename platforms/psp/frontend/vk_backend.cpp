@@ -437,16 +437,11 @@ std::size_t analyze_2d(const std::vector<TapeEntry> &now, const std::vector<Tape
     for (std::size_t i = 0; i < now.size(); ++i) {
         const TapeEntry &e = now[i];
         if (!e.setup.through) continue;
-        // A battle can have hundreds of 3D batches between two HUD sprites. Only 2D
-        // candidates should consume the lookahead or we reject an unchanged HUD.
-        while (next < before.size() && !before[next].setup.through) ++next;
-        for (std::size_t j = next, looked = 0; j < before.size() && looked < 4; ++j) {
-            if (!before[j].setup.through) continue;
-            ++looked;
-            if (same_batch(e, before[j])) {
-                partner[i] = static_cast<int>(j);
-                used[j] = true;
-                next = j + 1;
+        for (std::size_t look = 0; look < 4 && next + look < before.size(); ++look) {
+            if (same_batch(e, before[next + look])) {
+                partner[i] = static_cast<int>(next + look);
+                used[next + look] = true;
+                next += look + 1;
                 break;
             }
         }
@@ -695,10 +690,6 @@ public:
         }
     }
 
-    [[nodiscard]] float perspective_scale_x(std::uint32_t target) const noexcept override {
-        return frame_stretch_ > 1.0f && shown_target(target) ? 1.0f / frame_stretch_ : 1.0f;
-    }
-
     void draw_started(const gpu::DrawInfo &draw) override {
         ++draw_serial_;
         const bool prim_cullable = !draw.clear && !draw.through &&
@@ -709,9 +700,6 @@ public:
         }
         draw_layer_ = draw.layer;
         draw_cullable_ = prim_cullable;
-        if (!draw.through && !draw.clear && !interpolation::is_orthographic(draw.projection) && shown_target(draw.target)) {
-            frame_has_3d_ = true;
-        }
         if (!interpolate_) return;
         draw_use_ = ++draw_uses_[draw.vertex_address];
         recording_.push_back(interpolation::summarize(draw));
@@ -731,6 +719,9 @@ public:
         if (!continuation || !have_state_) {
             prepare(ge);
             setup_.layer = draw_layer_;
+        }
+        if (shown_target(setup_.target) && (key_reg(setup_.key, kClearMode) & 1u) == 0u) {
+            frame_has_3d_ = true;
         }
         // Select ultra-light draw_hw_fast.vert when 0 bones, unlit, and standard UV (max Mali-G57 occupancy).
         const bool is_fast_vs = (ubo.hw_flags[0] == 0u) && ((ubo.hw_flags[1] & (1u | (3u << 8u))) == 0u);
@@ -1173,7 +1164,6 @@ private:
     void match_v2(std::uint32_t shown);
     void prepare_v2(const std::vector<TapeEntry> &now, const std::vector<TapeEntry> &before);
     void prepare_v2_draw(std::uint32_t n);
-    void blend_hw_pose(gpu::HwUniforms &ubo, std::uint32_t draw, float t) const;
     [[nodiscard]] bool same_points(std::size_t old_first, std::size_t new_first,
                                    const interpolation::Matrix &back, const interpolation::Matrix &back_old,
                                    std::size_t count) const;
@@ -1333,8 +1323,6 @@ private:
     std::vector<TapeEntry> tape_;
     std::vector<TapeEntry> previous_;
     HwArena tape_hw_, prev_tape_hw_;
-    std::vector<gpu::HwUniforms> older_hw_ubos_; // matched bone poses, without retaining another vertex buffer
-    std::vector<std::uint32_t> older_hw_ubo_by_draw_;
     std::vector<Camera> cameras_;
     std::vector<Camera> previous_cameras_;
     std::uint16_t camera_{kNoCamera};
@@ -1427,8 +1415,6 @@ private:
     std::chrono::steady_clock::time_point last_flip_{};
     std::chrono::steady_clock::time_point last_show_{};
     std::chrono::steady_clock::time_point last_presented_{};
-    std::chrono::steady_clock::time_point report_start_{std::chrono::steady_clock::now()};
-    std::uint64_t report_presented_{}, report_interpolated_{};
     double smoothed_present_ms_{16.67};
     bool redraw_only_{false};
     std::uint64_t last_shown_img_id_{0};
@@ -2724,15 +2710,12 @@ void VkBackend::apply_state(const gpu::Ge &ge) {
 
 void VkBackend::update_stretch() {
     const float wide = live_->wide_aspect.load(std::memory_order_relaxed);
-    const float stretch = std::max(1.0f, wide / (480.0f / 272.0f));
-    if (frame_stretch_ != stretch) previous_valid_ = false; // Never blend across an aspect switch.
-    frame_stretch_ = stretch;
+    frame_stretch_ = wide > 0.0f ? wide / (480.0f / 272.0f) : 1.0f;
 }
 
 void VkBackend::draw_batch() {
     if (batch_.empty() && raw_batch_.empty()) return;
     setup_.layer = batch_layer_;
-    if (!batch_.empty() && clearing(setup_)) setup_.clear_stencil = batch_.front().color[3];
     if (setup_.through && !batch_.empty()) {
         // Widescreen 2D narrowing over 3D scenes so HUD stays proportional.
         float x1 = 1e9f, y1 = 1e9f, x2 = -1e9f, y2 = -1e9f;
@@ -2758,6 +2741,8 @@ void VkBackend::draw_batch() {
             setup_.wide[1] = toward;
             setup_.wide_clamp = inside;
         }
+    } else if (!batch_.empty() && shown_target(setup_.target)) {
+        if ((key_reg(setup_.key, kClearMode) & 1u) == 0) frame_has_3d_ = true;
     }
 
     if (interpolate_) {
@@ -2776,6 +2761,7 @@ void VkBackend::draw_batch() {
     }
 
     if (!batch_.empty()) {
+        if ((key_reg(setup_.key, kClearMode) & 1u) != 0) setup_.clear_stencil = batch_.front().color[3];
         pending_.push_back({setup_, static_cast<std::uint32_t>(pending_vertices_.size()),
                             static_cast<std::uint32_t>(batch_.size())});
         pending_vertices_.insert(pending_vertices_.end(), batch_.begin(), batch_.end());
@@ -3473,7 +3459,6 @@ void VkBackend::show_image(VkImg *img, float uv_max_x, float uv_max_y, bool inte
         }
         last_presented_ = swap_end;
         live_->presented_frames.fetch_add(1u, std::memory_order_relaxed);
-        if (interpolated) ++report_interpolated_;
     }
 
     if (!redraw_only_ && live_->frame_pacing.active()) {
@@ -3605,19 +3590,10 @@ void VkBackend::present(std::uint32_t address, std::uint32_t stride, std::uint32
 
 void VkBackend::finish_flip() {
     if (frame_ > 0 && frame_ % 180 == 0) {
-        const auto now = std::chrono::steady_clock::now();
-        const double seconds = std::chrono::duration<double>(now - report_start_).count();
-        const auto presented = live_->presented_frames.load(std::memory_order_relaxed);
         std::fprintf(stderr,
-                     "[carmenPSP/perf] frame %llu: hw_draws=%u (fast=%u, merged=%u), hw_verts=%u, rec=%zu, interp=%.2fms, "
-                     "factor=%d, output=%.1f fps (%.1f interpolated), aspect=%.3f, swapchain=%ux%u\n",
+                     "[carmenPSP/perf] frame %llu: hw_draws=%u (fast=%u, merged=%u), hw_verts=%u, rec=%zu, interp=%.2fms, factor=%d\n",
                      static_cast<unsigned long long>(frame_), frame_hw_draws_, frame_hw_fast_, frame_hw_merged_,
-                     frame_hw_verts_, summaries_before_.size(), last_interp_ms_, factor_,
-                     (presented - report_presented_) / seconds, report_interpolated_ / seconds, picture_aspect_,
-                     c_.swapchain_extent.width, c_.swapchain_extent.height);
-        report_start_ = now;
-        report_presented_ = presented;
-        report_interpolated_ = 0;
+                     frame_hw_verts_, summaries_before_.size(), last_interp_ms_, factor_);
     }
     frame_hw_draws_ = frame_hw_fast_ = frame_hw_merged_ = frame_hw_verts_ = 0;
     ++frame_;
@@ -3631,15 +3607,14 @@ void VkBackend::finish_flip() {
     cameras_.clear();
     camera_ = kNoCamera;
     draw_uses_.clear();
-    // CPU-rendered flips bypass match_v2; do not carry their offscreen draws into the next scene.
-    recording_.clear();
-    recording_viewports_.clear();
     if (!interpolate_) {
         last_interp_ms_ = 0.0;
         previous_.clear();
         prev_tape_hw_.clear();
         previous_cameras_.clear();
         previous_valid_ = false;
+        recording_.clear();
+        recording_viewports_.clear();
         summaries_before_.clear();
         v2_older_.clear();
         v2_older_of_.clear();
@@ -3766,13 +3741,8 @@ void VkBackend::prepare_v2(const std::vector<TapeEntry> &now, const std::vector<
     v2_old_tris_.assign(triangles_of(before), nullptr);
     v2_old_first_.assign(v2_older_.size(), 0);
     v2_old_count_.assign(v2_older_.size(), 0);
-    older_hw_ubo_by_draw_.assign(v2_older_.size(), UINT32_MAX);
     std::size_t ordinal = 0;
     for (const TapeEntry &e : before) {
-        if (e.is_hw && e.hw_draw_index < older_hw_ubo_by_draw_.size()) {
-            older_hw_ubo_by_draw_[e.hw_draw_index] = e.hw_ubo_idx;
-            continue;
-        }
         if (e.setup.through) continue;
         const RawTriangle *tri = e.raw.data();
         for (const RawRun &run : e.runs) {
@@ -4052,21 +4022,6 @@ void VkBackend::place_again(const TapeEntry &entry, const std::vector<Camera> &c
     }
 }
 
-// With hardware skinning the recorded vertices are still in bind pose. A stationary
-// camera and world matrix can have a moving fighter, so interpolate the bones too.
-void VkBackend::blend_hw_pose(gpu::HwUniforms &ubo, std::uint32_t draw, float t) const {
-    const auto bones = ubo.hw_flags[0];
-    if (!bones || draw >= v2_older_of_.size()) return;
-    const auto older = static_cast<std::size_t>(v2_older_of_[draw]);
-    if (older >= older_hw_ubo_by_draw_.size()) return;
-    const auto idx = older_hw_ubo_by_draw_[older];
-    if (idx >= older_hw_ubos_.size() || older_hw_ubos_[idx].hw_flags[0] != bones) return;
-    const auto key = summaries_before_[draw].key_hash;
-    if (v2_key_draws_[0].count(key) != 1 || v2_key_draws_[1].count(key) != 1) return; // ambiguous instance
-    const float *from = older_hw_ubos_[idx].bones;
-    for (unsigned k = 0; k < bones * 12u; ++k) ubo.bones[k] = from[k] + (ubo.bones[k] - from[k]) * t;
-}
-
 void VkBackend::render_between(const RenderTarget &shown, const std::vector<TapeEntry> &now,
                                const std::vector<TapeEntry> &before_batches, VkImg &before_slot, float t) {
     if (scratch_.fb == VK_NULL_HANDLE || scratch_.width != shown.width || scratch_.height != shown.height) {
@@ -4168,7 +4123,6 @@ void VkBackend::render_between(const RenderTarget &shown, const std::vector<Tape
                 gpu::HwUniforms ubo = prev_tape_hw_.ubos[entry.hw_ubo_idx];
                 if (v2 && entry.hw_draw_index < v2_transforms_.size()) {
                     std::memcpy(ubo.clip_from_world, v2_transforms_[entry.hw_draw_index].data(), 64);
-                    blend_hw_pose(ubo, entry.hw_draw_index, t);
                 }
                 interp_hw_ubos_.push_back(ubo);
                 has_hw_draws = true;
@@ -4419,7 +4373,6 @@ bool VkBackend::present_interpolated(RenderTarget &shown, const float uv_max[2])
 
     previous_ = std::move(mine);
     std::swap(prev_tape_hw_, tape_hw_);
-    older_hw_ubos_.swap(tape_hw_.ubos);
     tape_hw_.clear();
     pending_hw_vstart_ = pending_hw_istart_ = pending_hw_ustart_ = 0;
     if (done) flip_.now = &previous_;

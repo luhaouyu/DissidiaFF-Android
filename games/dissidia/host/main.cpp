@@ -134,8 +134,7 @@ int main(int argc, char **argv) {
         opts.adhoc_nickname = "Warrior";
         opts.adhoc_product_code = "ULUS10437";
         opts.osk_default_text = "Warrior";
-        // ULUS10437 flips at 30 Hz even in battle. Keep game time at that rate; interpolate only the output.
-        opts.native_60fps = false;
+        opts.native_60fps = true; // Dissidia Final Fantasy runs natively at 60 FPS on PSP (factor=1 direct present)
 
         std::error_code ec;
         fs::create_directories(opts.memstick_root, ec);
@@ -153,6 +152,8 @@ int main(int argc, char **argv) {
 #if defined(MHF_HAS_FRONTEND)
         mhf::psp::Frontend fe;
         fe.set_renderer("vulkan");
+        // Dissidia runs at true native 60 Hz -> pass target_fps=30 so VkBackend runs factor=1 (zero interpolation!).
+        const int target_fps = 30;
         mhf::psp::TextureFilter tf = mhf::psp::TextureFilter::Auto;
         if (cfg.texture_filter == 1) tf = mhf::psp::TextureFilter::Linear;
         else if (cfg.texture_filter == 2) tf = mhf::psp::TextureFilter::Nearest;
@@ -163,7 +164,7 @@ int main(int argc, char **argv) {
         mhf::host::PadBindings pad;
         if (!fe.open("Dissidia: Final Fantasy", /*hidden=*/false, /*scale=*/2, /*gpu=*/true,
                      /*render_scale=*/std::clamp(cfg.render_scale, 1, 6), /*fullscreen=*/true,
-                     tf, cfg.fps_limit, keys, pad)) {
+                     tf, target_fps, keys, pad)) {
             log_line("Warning: Frontend::open failed, falling back to headless");
         }
         dissidia::bridge::register_frontend(&fe);

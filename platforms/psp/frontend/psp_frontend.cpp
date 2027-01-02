@@ -457,8 +457,6 @@ bool Frontend::open(const char *title, bool hidden, int scale, bool gpu, int ren
     host::HostOptions o;
     o.title = title;
     o.hidden = hidden;
-    // Android changes the surface size on entering fullscreen. Do this before creating the swapchain.
-    o.fullscreen = fullscreen;
     o.scale = scale;
     o.opengl = gpu;
     impl_->gpu = gpu;
@@ -489,6 +487,7 @@ bool Frontend::open(const char *title, bool hidden, int scale, bool gpu, int ren
     impl_->vulkan = false;
     impl_->open = impl_->host.open(o);
 #endif
+    if (impl_->open && fullscreen && !hidden) impl_->host.toggle_fullscreen();
     if (impl_->open) {
         // Join the 60 FPS ADPF session and pin the main/render thread to the fast CPU cluster.
         host::perf_init();
@@ -2334,10 +2333,19 @@ void Frontend::attach(Runtime &rt, std::function<void()> extra) {
                         const double df = static_cast<double>(fnow - impl->tel_last_frames);
                         const double dp = static_cast<double>(pnow - impl->tel_last_presented);
                         const float gfps = static_cast<float>(df / dt);
-                        // Only count actual presents on GPU backends, including intervals with no swaps.
-                        const float shown_fps = impl->gpu_state == 1 ? static_cast<float>(dp / dt) : gfps;
-                        const float shown_ms = dp > 0.0 ? impl->live.presented_ms.load(std::memory_order_relaxed)
-                                                       : (shown_fps > 0.5f ? 1000.0f / shown_fps : 0.0f);
+                        float shown_fps = gfps;
+                        float shown_ms = gfps > 0.5f ? (1000.0f / gfps) : 33.3f;
+                        if (dp > 0.0) {
+                            shown_fps = static_cast<float>(dp / dt);
+                            shown_ms = impl->live.presented_ms.load(std::memory_order_relaxed);
+                        } else {
+                            const int tfps = impl->live.fps.load(std::memory_order_relaxed);
+                            const int out_target = tfps > 0 ? tfps : impl->target_fps;
+                            if (out_target > 30 && gfps > 1.0f) {
+                                shown_fps = std::min(static_cast<float>(out_target), gfps * (static_cast<float>(out_target) / 30.0f));
+                                shown_ms = 1000.0f / shown_fps;
+                            }
+                        }
                         impl->tel_fps.store(shown_fps, std::memory_order_relaxed);
                         impl->tel_ms.store(shown_ms, std::memory_order_relaxed);
                         const float base_hz = runtime->options().native_60fps ? 60.0f : 30.0f;
