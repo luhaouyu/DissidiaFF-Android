@@ -11,7 +11,9 @@ Unofficial native **Android (ARM64-v8a)** static recompilation port of **Dissidi
 | **VFPU1 / VFPU4 Support** | **Complete** | Full AOT lowering including `vbfy1/2`, `vi2uc/c/us/s`, `vcrs`, `vdet`, `vsrt1..4`, `vt4444/5551/5650`, and `vrnds/i/f1/f2` |
 | **Boot, Fonts & SaveData** | **Verified on Android** | In-RAM `~PSP` `EBOOT.BIN` decryption, `LIBFONT` + `LIBSUPPREACC` HLE, autosave dialog, OSK name entry, and `ULUS10437GameData00/DISSIDIA.BIN` save creation working |
 | **3D Gameplay & Battle** | **Active Testing** | First-frame 3D VFPU projection crash (`0x08B58100` `vbfy1`) fixed; live gameplay/battle testing on Android ARM64 Vulkan |
-| **Frame Pacing** | **Native 60 FPS (`factor=1`)** | Menus/dialogs run at PSP-native 30 Hz; 3D arena battles run at PSP-native 60 Hz with direct Vulkan 1.1 present (zero frame-interpolation overhead) |
+| **Frame Pacing** | **True Native 60 FPS (`factor=1`)** | Unlocks Dissidia's internal frame timer (`*(u32*)0x08B96D10 + 16`: `2 → 1`) so battles & menus run at true native 60 Hz with real delta-time (`timer+24`) and zero frame-interpolation overhead |
+| **Widescreen Fill** | **True Hor+ Fullscreen** | Starts in borderless fullscreen (`1600×720`) with Hor+ 3D perspective expansion (`1 / stretch` on projection X column) preserving true vertical FOV & unstretched characters; 2D menus/movies stay crisp at PSP aspect |
+| **Mobile Engine** | **carmenPSP v2 Optimizations** | Zero-alloc texture budget fast-path, pre-reserved HW T&L arenas, dynamic big.LITTLE affinity re-pin + `nice=-8` priority, stall detector (`≥55ms`), and 1-line `[carmenPSP/perf]` telemetry with thermal/VRAM/eviction stats |
 | **Touch Controls & Camera** | **Implemented** | Genshin-style translucent monochrome white glass HUD, 8 custom FF RPG icons, Right Stick removed, smooth right-screen **touch-swipe camera** with dynamic leash + auto-stop |
 
 ## Powered by carmenPSP Engine
